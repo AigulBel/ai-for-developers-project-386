@@ -1,0 +1,23 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - '**'
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    env:
+      MISE_EXPERIMENTAL: "true"
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: jdx/mise-action@v3
+
+      - name: Trust mise config
+        run: mise trust
+
+      - name: Run checks
+        run: mise run check
