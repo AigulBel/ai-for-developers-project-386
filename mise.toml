@@ -1,0 +1,115 @@
+[settings]
+experimental = true
+
+[tools]
+node = "26.15.0"
+pnpm = "12.29.0"
+go = "1.27.4"
+hk = "2.17.0"
+pitchfork = "2.39.0"
+golangci-lint = "2.16.0"
+github-cli = "2.108.0"
+
+[env]
+PORT = "8080"
+
+[hooks]
+postinstall = { task = "setup" }
+enter = { task = "setup" }
+
+# --- Daemons (managed by pitchfork) -----------------------------------------
+
+[daemons.postgres]
+preset = "postgres"
+version = "18.7"
+port = 55432
+options.database = "calendar"
+
+[daemons.api]
+task = "dev:backend"
+depends = ["postgres"]
+ready_port = 8080
+
+[daemons.web]
+task = "dev:frontend"
+depends = ["api"]
+ready_port = 5173
+
+[daemon_groups]
+default = ["postgres", "api", "web"]
+
+# --- Tasks ------------------------------------------------------------------
+
+[tasks.setup]
+description = "Установка зависимостей и git-хуков"
+run = [
+  "pnpm --dir frontend install --frozen-lockfile",
+  "go -C backend mod download",
+  "hk install",
+]
+
+[tasks."dev:frontend"]
+description = "Vite dev-сервер фронтенда"
+dir = "frontend"
+run = "pnpm dev --host 127.0.0.1"
+
+[tasks."dev:backend"]
+description = "Go API-сервер"
+dir = "backend"
+run = "go run ."
+
+[tasks."lint:frontend"]
+description = "oxlint для фронтенда"
+dir = "frontend"
+run = "pnpm lint"
+
+[tasks."lint:backend"]
+description = "golangci-lint для бэкенда"
+dir = "backend"
+run = "golangci-lint run ./..."
+
+[tasks.lint]
+description = "Линтеры фронтенда и бэкенда"
+run = [
+  { task = "lint:frontend" },
+  { task = "lint:backend" },
+]
+
+[tasks.typecheck]
+description = "Проверка типов TypeScript"
+dir = "frontend"
+run = "pnpm typecheck"
+
+[tasks."build:frontend"]
+description = "Сборка фронтенда в backend/dist"
+dir = "frontend"
+run = "pnpm build"
+
+[tasks."build:backend"]
+description = "Сборка Go-бинарника со встроенной статикой"
+dir = "backend"
+run = "go build -o app ."
+run_windows = "go build -o app.exe ."
+
+[tasks.build]
+description = "Сборка фронтенда и бэкенда"
+run = [
+  { task = "build:frontend" },
+  { task = "build:backend" },
+]
+
+[tasks.smoke]
+description = "Дымовой тест: сервер поднимается и отвечает на /api/health"
+dir = "backend"
+daemons = ["postgres"]
+run = "go test ./smoke -count=1"
+
+[tasks.check]
+description = "Линтер, типы, сборка и дымовой тест"
+daemons = ["postgres"]
+run = [
+  { task = "lint" },
+  { task = "typecheck" },
+  { task = "build" },
+  { task = "smoke" },
+]
