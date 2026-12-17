@@ -1,0 +1,15 @@
+# Dependencies
+node_modules/
+
+# Go build artifacts
+/backend/app
+/backend/app.exe
+/backend/coverage.out
+
+# Embedded frontend build output (keep directory placeholder)
+/backend/dist/*
+!/backend/dist/.gitkeep
+
+# Local files
+*.local
+.DS_Store
