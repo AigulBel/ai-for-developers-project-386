@@ -374,6 +374,9 @@ func TestAvailabilityWindowSlotsAndNotFound(t *testing.T) {
 
 	notFound := doJSON(t, http.MethodGet, ts.URL+"/api/event-types/"+unknownValidID+"/availability", nil)
 	assertProblem(t, notFound, http.StatusNotFound, api.EventTypeNotFound)
+
+	malformedPath := doJSON(t, http.MethodGet, ts.URL+"/api/event-types/not-a-uuid/availability", nil)
+	assertProblem(t, malformedPath, http.StatusNotFound, api.EventTypeNotFound)
 }
 
 func TestBookingCreationOverlapRulesAndConflictRefresh(t *testing.T) {
@@ -506,6 +509,15 @@ func TestBookingValidationAndSlotUnavailable(t *testing.T) {
 	t.Run("unknown event type", func(t *testing.T) {
 		body := validBody()
 		body.EventTypeId = uuid.MustParse(unknownValidID)
+		assertProblem(t, doJSON(t, http.MethodPost, ts.URL+"/api/bookings", body), http.StatusNotFound, api.EventTypeNotFound)
+	})
+	t.Run("malformed event type id", func(t *testing.T) {
+		body := map[string]any{
+			"eventTypeId":  "not-a-uuid",
+			"start":        validStart,
+			"guestName":    "Гость",
+			"guestContact": "guest@example.com",
+		}
 		assertProblem(t, doJSON(t, http.MethodPost, ts.URL+"/api/bookings", body), http.StatusNotFound, api.EventTypeNotFound)
 	})
 

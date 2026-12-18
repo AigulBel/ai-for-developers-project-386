@@ -1,9 +1,11 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"log"
 	"net/http"
 	"strings"
@@ -40,7 +42,8 @@ func New(pool *pgxpool.Pool) *Server {
 func NewAPIHandler(s *Server) http.Handler {
 	mux := http.NewServeMux()
 	strictHandler := api.NewStrictHandlerWithOptions(s, nil, api.StrictHTTPServerOptions{
-		RequestErrorHandlerFunc: func(w http.ResponseWriter, _ *http.Request, _ error) {
+		RequestErrorHandlerFunc: func(w http.ResponseWriter, _ *http.Request, err error) {
+			log.Printf("decode request: %v", err)
 			writeProblem(w, http.StatusBadRequest, api.ValidationError, "Некорректный запрос", "Проверьте формат и состав полей запроса.")
 		},
 		ResponseErrorHandlerFunc: func(w http.ResponseWriter, _ *http.Request, err error) {
@@ -48,7 +51,57 @@ func NewAPIHandler(s *Server) http.Handler {
 			writeProblem(w, http.StatusInternalServerError, api.InternalError, "Внутренняя ошибка", "Не удалось сформировать ответ сервера.")
 		},
 	})
-	return api.HandlerFromMux(strictHandler, mux)
+	handler := api.HandlerWithOptions(strictHandler, api.StdHTTPServerOptions{
+		BaseRouter: mux,
+		ErrorHandlerFunc: func(w http.ResponseWriter, _ *http.Request, err error) {
+			var invalid *api.InvalidParamFormatError
+			if errors.As(err, &invalid) && invalid.ParamName == "eventTypeId" {
+				writeEventTypeNotFound(w)
+				return
+			}
+			writeProblem(w, http.StatusBadRequest, api.ValidationError, "Некорректный запрос", "Проверьте параметры запроса.")
+		},
+	})
+
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && r.URL.Path == "/api/bookings" && hasInvalidEventTypeID(r) {
+			writeEventTypeNotFound(w)
+			return
+		}
+		handler.ServeHTTP(w, r)
+	})
+}
+
+func writeEventTypeNotFound(w http.ResponseWriter) {
+	writeProblem(w, http.StatusNotFound, api.EventTypeNotFound, "Тип встречи не найден", "Тип встречи с указанным идентификатором не найден.")
+}
+
+// hasInvalidEventTypeID detects a present eventTypeId that is not a UUID so the
+// API can answer with event_type_not_found instead of a generic JSON decode error.
+func hasInvalidEventTypeID(r *http.Request) bool {
+	if r.Body == nil {
+		return false
+	}
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		return false
+	}
+	r.Body = io.NopCloser(bytes.NewReader(body))
+
+	var payload map[string]json.RawMessage
+	if err := json.Unmarshal(body, &payload); err != nil {
+		return false
+	}
+	raw, ok := payload["eventTypeId"]
+	if !ok {
+		return false
+	}
+	var value string
+	if err := json.Unmarshal(raw, &value); err != nil {
+		return false
+	}
+	_, err = uuid.Parse(value)
+	return err != nil
 }
 
 func problemDetails(status int, code api.ErrorCode, title, detail string) api.ProblemDetails {
