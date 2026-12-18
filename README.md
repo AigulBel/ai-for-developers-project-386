@@ -8,6 +8,10 @@
 Учебный проект Хекслета: https://ru.hexlet.io/programs/ai-for-developers
 Как это должно работать: https://files.hexlet.app/a/2ipc5m
 
+## Демо
+
+Приложение запущено из Docker-образа и доступно по публичной ссылке: https://either-thehun-study-invite.trycloudflare.com
+
 ## Стек
 
 - Разное
