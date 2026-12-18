@@ -13,3 +13,13 @@ node_modules/
 # Local files
 *.local
 .DS_Store
+
+# Secrets and credentials
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.credentials
+secrets/

@@ -1,0 +1,15 @@
+.git
+.github
+**/node_modules
+frontend/node_modules
+contract/node_modules
+backend/app
+backend/app.exe
+backend/dist
+backend/coverage.out
+.env
+.env.*
+*.local
+*.key
+*.pem
+secrets
