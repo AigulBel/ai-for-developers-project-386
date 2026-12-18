@@ -99,6 +99,13 @@ model ProblemUnprocessable {
 }
 
 @error
+model ProblemServiceUnavailable {
+  @statusCode statusCode: 503;
+  @header contentType: "application/problem+json";
+  @body body: ProblemDetails;
+}
+
+@error
 model ProblemInternal {
   @statusCode statusCode: 500;
   @header contentType: "application/problem+json";
@@ -277,7 +284,7 @@ model UpcomingBooking {
 interface Health {
   @doc("Проверка приложения и доступности БД.")
   @get
-  getHealth(): HealthResponse | ProblemInternal;
+  getHealth(): HealthResponse | ProblemServiceUnavailable | ProblemInternal;
 }
 
 @tag("EventTypes")

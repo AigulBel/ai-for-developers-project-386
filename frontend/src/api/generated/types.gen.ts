@@ -402,6 +402,10 @@ export type HealthGetHealthErrors = {
      * Server error
      */
     500: ProblemDetails;
+    /**
+     * Service unavailable.
+     */
+    503: ProblemDetails;
 };
 
 export type HealthGetHealthError = HealthGetHealthErrors[keyof HealthGetHealthErrors];
