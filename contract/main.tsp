@@ -114,11 +114,12 @@ model HealthResponse {
 @doc("Тип встречи, создаваемый владельцем календаря.")
 model EventType {
   @doc("UUID, сгенерированный сервером.")
+  @format("uuid")
   id: string;
 
   @doc("Название типа встречи.")
   @minLength(1)
-  @maxLength(120)
+  @maxLength(1000)
   title: string;
 
   @doc("Описание типа встречи.")
@@ -136,7 +137,7 @@ model EventType {
 model CreateEventTypeRequest {
   @doc("Название типа встречи.")
   @minLength(1)
-  @maxLength(120)
+  @maxLength(1000)
   title: string;
 
   @doc("Описание типа встречи.")
@@ -198,6 +199,7 @@ model Availability {
 @doc("Запрос на создание брони. end вычисляет сервер.")
 model CreateBookingRequest {
   @doc("Идентификатор типа встречи.")
+  @format("uuid")
   eventTypeId: string;
 
   @doc("Начало встречи (RFC 3339 с явным смещением); должно совпадать с кандидатным стартом в текущем окне.")
@@ -217,9 +219,11 @@ model CreateBookingRequest {
 @doc("Созданное бронирование.")
 model Booking {
   @doc("UUID брони.")
+  @format("uuid")
   id: string;
 
   @doc("Идентификатор типа встречи.")
+  @format("uuid")
   eventTypeId: string;
 
   @doc("Начало встречи.")
@@ -246,6 +250,7 @@ model BookingCreated {
 @doc("Предстоящая встреча в списке владельца.")
 model UpcomingBooking {
   @doc("UUID брони.")
+  @format("uuid")
   id: string;
 
   @doc("Тип встречи.")
@@ -292,7 +297,7 @@ interface EventTypes {
   @doc("Доступность выбранного типа встречи на 14 дней текущего окна.")
   @route("/{eventTypeId}/availability")
   @get
-  getAvailability(@path eventTypeId: string):
+  getAvailability(@path @format("uuid") eventTypeId: string):
     | Availability
     | ProblemNotFound
     | ProblemInternal;
