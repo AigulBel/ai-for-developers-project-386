@@ -74,6 +74,10 @@ run = [
   "node contract/scripts/check-generated.mjs",
 ]
 
+[tasks."check:boundaries"]
+description = "Проверка границ зависимостей между слоями"
+run = "node scripts/check-boundaries.mjs"
+
 [tasks."db:migrate"]
 description = "Применение миграций и seed-данных к БД"
 dir = "backend"
@@ -138,12 +142,13 @@ daemons = ["postgres"]
 run = "go test ./smoke -count=1"
 
 [tasks.check]
-description = "Линтер, типы, генерация, сборка, тесты и дымовой тест"
+description = "Линтер, типы, генерация, границы слоёв, сборка, тесты и дымовой тест"
 daemons = ["postgres"]
 run = [
   { task = "lint" },
   { task = "typecheck" },
   { task = "gen:check" },
+  { task = "check:boundaries" },
   { task = "build" },
   { task = "test:backend" },
   { task = "test:frontend" },

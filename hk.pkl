@@ -1,4 +1,5 @@
 amends "hk:/Config.pkl"
+import "hk:/Builtins.pkl"
 
 hooks {
   ["pre-commit"] {
@@ -6,6 +7,11 @@ hooks {
       ["check"] {
         check = "mise run check"
       }
+    }
+  }
+  ["commit-msg"] {
+    steps {
+      ["conventional-commit"] = Builtins.check_conventional_commit
     }
   }
 }

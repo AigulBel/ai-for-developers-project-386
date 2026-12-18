@@ -2,13 +2,19 @@ name: CI
 
 on:
   push:
-    branches:
-      - '**'
   pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   check:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
       MISE_EXPERIMENTAL: "true"
     steps:
@@ -21,3 +27,49 @@ jobs:
 
       - name: Run checks
         run: mise run check
+
+  commits:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      MISE_EXPERIMENTAL: "true"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: jdx/mise-action@v3
+
+      - name: Trust mise config
+        run: mise trust
+
+      - name: Check commit messages
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE: ${{ github.event.before }}
+          PUSH_AFTER: ${{ github.sha }}
+        run: |
+          zero=0000000000000000000000000000000000000000
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            commits=$(git rev-list --no-merges "$PR_BASE..$PR_HEAD")
+          elif [ -z "$PUSH_AFTER" ] || [ "$PUSH_AFTER" = "$zero" ]; then
+            exit 0
+          elif [ -z "$PUSH_BEFORE" ] || [ "$PUSH_BEFORE" = "$zero" ]; then
+            commits=$(git rev-list --no-merges -n 1 "$PUSH_AFTER")
+          else
+            commits=$(git rev-list --no-merges "$PUSH_BEFORE..$PUSH_AFTER")
+          fi
+
+          failed=0
+          for sha in $commits; do
+            msg=$(mktemp)
+            git log -1 --format=%B "$sha" > "$msg"
+            if ! hk util check-conventional-commit "$msg"; then
+              echo "::error::Non-conventional commit $sha: $(git log -1 --format=%s "$sha")"
+              failed=1
+            fi
+            rm -f "$msg"
+          done
+          exit "$failed"

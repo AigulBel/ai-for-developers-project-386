@@ -82,8 +82,9 @@ mise run check
 
 - `mise run setup` — установка зависимостей frontend, contract, backend и git-хуков.
 - `mise run gen` — генерация OpenAPI, TS SDK и Go-интерфейса из `contract/main.tsp`; `mise run gen:check` проверяет актуальность сгенерированных файлов.
-- `mise run lint`, `mise run typecheck`, `mise run build`, `mise run test:backend`, `mise run test:frontend`, `mise run smoke` — отдельные проверки и сборка.
-- `mise run check` — линтеры, проверка типов, генерация, сборка, тесты бэкенда и фронтенда и дымовой тест.
+- `mise run lint`, `mise run typecheck`, `mise run check:boundaries`, `mise run build`, `mise run test:backend`, `mise run test:frontend`, `mise run smoke` — отдельные проверки и сборка.
+- `mise run check` — линтеры, проверка типов, генерация, проверка границ слоёв, сборка, тесты бэкенда и фронтенда и дымовой тест.
 - Daemons: `mise daemons start | stop | status | logs` (`postgres`, `api`, `web`).
-- Git-хук `hk` запускает `mise run check` перед коммитом; GitHub Actions CI выполняет ту же команду.
+- Git-хук `hk` запускает `mise run check` перед коммитом и проверяет сообщение коммита; GitHub Actions CI выполняет те же проверки.
+- Сообщения коммитов — в формате [Conventional Commits](https://www.conventionalcommits.org/): `<тип>(<область>): <описание>`. Типы: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`; области: `backend`, `frontend`, `contract` (для общих изменений область опускается). Пример: `feat(frontend): add owner area for event types and upcoming bookings`.
 - Контракт: `contract/main.tsp` → `contract/openapi.yaml` → `frontend/src/api/generated` и `backend/internal/api/api.gen.go` (сгенерированные артефакты коммитятся).
