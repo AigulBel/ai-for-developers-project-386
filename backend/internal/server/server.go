@@ -14,10 +14,10 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"my-cal-app/backend/internal/api"
+	"my-cal-app/backend/internal/db"
 	"my-cal-app/backend/internal/policy"
 )
 
@@ -377,26 +377,30 @@ func (s *Server) BookingsCreateBooking(
 	}
 
 	bookingID := uuid.New()
-	var createdAt time.Time
-	err = s.pool.QueryRow(ctx, `
-		INSERT INTO bookings (id, event_type_id, start_at, end_at, guest_name, guest_contact)
-		VALUES ($1, $2, $3, $4, $5, $6)
-		RETURNING created_at`,
-		bookingID, eventType.Id, slot.Start, slot.End, guestName, guestContact,
-	).Scan(&createdAt)
+	lockKey := "bookings:" + slot.Start.In(policy.Location).Format("2006-01-02")
+	createdAt, err := db.CreateBooking(
+		ctx,
+		s.pool,
+		bookingID,
+		eventType.Id,
+		slot.Start,
+		slot.End,
+		guestName,
+		guestContact,
+		lockKey,
+	)
+	if errors.Is(err, db.ErrSlotConflict) {
+		return api.BookingsCreateBooking409ApplicationProblemPlusJSONResponse(
+			api.ProblemDetails{
+				Type:   "about:blank",
+				Title:  "Время уже занято",
+				Status: http.StatusConflict,
+				Detail: "Выбранное время пересекается с уже существующей записью. Выберите другой свободный слот.",
+				Code:   api.SlotConflict,
+			},
+		), nil
+	}
 	if err != nil {
-		var pgErr *pgconn.PgError
-		if errors.As(err, &pgErr) && pgErr.Code == "23P01" {
-			return api.BookingsCreateBooking409ApplicationProblemPlusJSONResponse(
-				api.ProblemDetails{
-					Type:   "about:blank",
-					Title:  "Время уже занято",
-					Status: http.StatusConflict,
-					Detail: "Выбранное время пересекается с уже существующей записью. Выберите другой свободный слот.",
-					Code:   api.SlotConflict,
-				},
-			), nil
-		}
 		log.Printf("create booking: %v", err)
 		return api.BookingsCreateBooking500ApplicationProblemPlusJSONResponse(
 			internalProblem(),
