@@ -23,3 +23,9 @@ node_modules/
 *.p12
 *.credentials
 secrets/
+
+# Local OpenCode configs (use opencode.jsonc.example)
+/opencode.json
+/opencode.jsonc
+/.opencode/opencode.json
+/.opencode/opencode.jsonc

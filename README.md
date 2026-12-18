@@ -88,3 +88,11 @@ mise run check
 - Git-хук `hk` запускает `mise run check` перед коммитом и проверяет сообщение коммита; GitHub Actions CI выполняет те же проверки.
 - Сообщения коммитов — в формате [Conventional Commits](https://www.conventionalcommits.org/): `<тип>(<область>): <описание>`. Типы: `feat`, `fix`, `docs`, `style`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `revert`; области: `backend`, `frontend`, `contract` (для общих изменений область опускается). Пример: `feat(frontend): add owner area for event types and upcoming bookings`.
 - Контракт: `contract/main.tsp` → `contract/openapi.yaml` → `frontend/src/api/generated` и `backend/internal/api/api.gen.go` (сгенерированные артефакты коммитятся).
+
+### MCP
+
+Проектная конфигурация MCP для OpenCode — безопасный шаблон `opencode.jsonc.example` без секретов.
+
+1. Скопируйте шаблон в `opencode.jsonc` (локальные копии конфигурации исключены из Git).
+2. Выполните `opencode mcp list` и авторизуйте сервер `render` через `/mcps` → `render` → вход в браузере.
+3. OAuth-токены хранятся вне репозитория. Реальные ключи в конфигурацию не записывайте — используйте подстановку `{env:ИМЯ_ПЕРЕМЕННОЙ}` для заголовков и переменных окружения локальных серверов.

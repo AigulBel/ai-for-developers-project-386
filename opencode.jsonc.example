@@ -1,0 +1,20 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  // Проектная конфигурация OpenCode (безопасный шаблон).
+  // Скопируйте файл в `opencode.jsonc` — локальные копии исключены из Git.
+  // Реальные ключи в конфигурацию не записывайте: используйте `{env:ИМЯ_ПЕРЕМЕННОЙ}`
+  // или OAuth (токены хранятся вне репозитория).
+  "mcp": {
+    "servers": {
+      // Render MCP подключается по OAuth.
+      // После копирования: `opencode mcp list`, затем `/mcps` → render → вход в браузере.
+      "render": {
+        "type": "remote",
+        "url": "https://mcp.render.com/mcp"
+      }
+      // Примеры передачи секретов через переменные окружения:
+      // "headers": { "Authorization": "Bearer {env:MCP_API_KEY}" }
+      // "environment": { "MCP_API_KEY": "{env:MCP_API_KEY}" }
+    }
+  }
+}
