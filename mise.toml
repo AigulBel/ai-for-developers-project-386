@@ -120,6 +120,11 @@ run = [
   { task = "build:backend" },
 ]
 
+[tasks."test:frontend"]
+description = "Тесты фронтенда (Vitest + RTL)"
+dir = "frontend"
+run = "pnpm test"
+
 [tasks."test:backend"]
 description = "Модульные и интеграционные тесты бэкенда"
 dir = "backend"
@@ -141,5 +146,6 @@ run = [
   { task = "gen:check" },
   { task = "build" },
   { task = "test:backend" },
+  { task = "test:frontend" },
   { task = "smoke" },
 ]
