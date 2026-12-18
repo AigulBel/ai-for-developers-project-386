@@ -1,0 +1,467 @@
+openapi: 3.1.0
+info:
+  title: Calendar Booking API
+  description: |-
+    API сервиса бронирования встреч.
+
+    Роли:
+    - владелец календаря (один заранее заданный профиль, без авторизации) создаёт типы встреч и смотрит предстоящие брони;
+    - гость без регистрации выбирает тип встречи, смотрит свободные слоты в окне 14 дней и создаёт бронирование.
+
+    Политика записи:
+    - часовой пояс владельца: Europe/Moscow;
+    - рабочие часы: ежедневно 09:00–18:00;
+    - окно записи: 14 календарных дней с завтрашнего дня по времени владельца (завтра — день 1, сегодня+14 — день 14 включительно);
+    - длительность слота равна durationMinutes типа встречи; шаг стартов тоже равен durationMinutes; старты выровнены по 09:00;
+    - интервалы полуоткрытые [start, end): стык разрешён, пересечение запрещено для любых типов встреч;
+    - durationMinutes: целое от 15 до 540, кратно 15.
+  version: 1.0.0
+tags:
+  - name: Health
+  - name: EventTypes
+  - name: Bookings
+paths:
+  /api/bookings:
+    get:
+      operationId: Bookings_listUpcomingBookings
+      description: 'Предстоящие встречи всех типов для владельца: start >= now, сортировка по возрастанию старта.'
+      parameters: []
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UpcomingBooking'
+        '500':
+          description: Server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      tags:
+        - Bookings
+    post:
+      operationId: Bookings_createBooking
+      description: Создание брони гостем. Пересечение интервалов запрещено, включая разные типы встреч.
+      parameters: []
+      responses:
+        '201':
+          description: The request has succeeded and a new resource has been created as a result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Booking'
+        '400':
+          description: The server could not understand the request due to invalid syntax.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: The request conflicts with the current state of the server.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '422':
+          description: Client error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '500':
+          description: Server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      tags:
+        - Bookings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateBookingRequest'
+  /api/event-types:
+    get:
+      operationId: EventTypes_listEventTypes
+      description: Список всех типов встреч.
+      parameters: []
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EventType'
+        '500':
+          description: Server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      tags:
+        - EventTypes
+    post:
+      operationId: EventTypes_createEventType
+      description: Создание типа встречи владельцем. id (UUID) генерирует сервер.
+      parameters: []
+      responses:
+        '201':
+          description: The request has succeeded and a new resource has been created as a result.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EventType'
+        '400':
+          description: The server could not understand the request due to invalid syntax.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '500':
+          description: Server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      tags:
+        - EventTypes
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateEventTypeRequest'
+  /api/event-types/{eventTypeId}/availability:
+    get:
+      operationId: EventTypes_getAvailability
+      description: Доступность выбранного типа встречи на 14 дней текущего окна.
+      parameters:
+        - name: eventTypeId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Availability'
+        '404':
+          description: The server cannot find the requested resource.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '500':
+          description: Server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      tags:
+        - EventTypes
+  /api/health:
+    get:
+      operationId: Health_getHealth
+      description: Проверка приложения и доступности БД.
+      parameters: []
+      responses:
+        '200':
+          description: The request has succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '500':
+          description: Server error
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+      tags:
+        - Health
+components:
+  schemas:
+    Availability:
+      type: object
+      required:
+        - eventType
+        - timeZone
+        - windowStart
+        - windowEnd
+        - days
+      properties:
+        eventType:
+          $ref: '#/components/schemas/EventType'
+          description: Тип встречи.
+        timeZone:
+          type: string
+          description: 'Часовой пояс владельца: Europe/Moscow.'
+        windowStart:
+          type: string
+          description: Первый день окна (завтра), YYYY-MM-DD.
+        windowEnd:
+          type: string
+          description: Последний день окна включительно, YYYY-MM-DD.
+        days:
+          type: array
+          items:
+            $ref: '#/components/schemas/AvailabilityDay'
+          description: 14 дней окна по порядку.
+      description: Доступность выбранного типа встречи на 14 дней вперёд.
+    AvailabilityDay:
+      type: object
+      required:
+        - date
+        - slots
+      properties:
+        date:
+          type: string
+          pattern: ^\d{4}-\d{2}-\d{2}$
+          description: Дата дня по времени владельца в формате YYYY-MM-DD.
+        slots:
+          type: array
+          items:
+            $ref: '#/components/schemas/Slot'
+          description: Кандидатные слоты дня.
+      description: День календарного окна записи.
+    Booking:
+      type: object
+      required:
+        - id
+        - eventTypeId
+        - start
+        - end
+        - guestName
+        - guestContact
+        - createdAt
+      properties:
+        id:
+          type: string
+          description: UUID брони.
+        eventTypeId:
+          type: string
+          description: Идентификатор типа встречи.
+        start:
+          type: string
+          format: date-time
+          description: Начало встречи.
+        end:
+          type: string
+          format: date-time
+          description: Окончание встречи.
+        guestName:
+          type: string
+          description: Имя гостя.
+        guestContact:
+          type: string
+          description: Контакт гостя.
+        createdAt:
+          type: string
+          format: date-time
+          description: Время создания брони.
+      description: Созданное бронирование.
+    CreateBookingRequest:
+      type: object
+      required:
+        - eventTypeId
+        - start
+        - guestName
+        - guestContact
+      properties:
+        eventTypeId:
+          type: string
+          description: Идентификатор типа встречи.
+        start:
+          type: string
+          format: date-time
+          description: Начало встречи (RFC 3339 с явным смещением); должно совпадать с кандидатным стартом в текущем окне.
+        guestName:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Имя гостя.
+        guestContact:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: 'Контакт гостя: email или телефон.'
+      description: Запрос на создание брони. end вычисляет сервер.
+    CreateEventTypeRequest:
+      type: object
+      required:
+        - title
+        - description
+        - durationMinutes
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+          description: Название типа встречи.
+        description:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          description: Описание типа встречи.
+        durationMinutes:
+          type: integer
+          format: int32
+          minimum: 15
+          maximum: 540
+          description: 'Длительность встречи в минутах: 15…540, кратно 15.'
+      description: Запрос на создание типа встречи. id генерирует сервер.
+    ErrorCode:
+      type: string
+      enum:
+        - validation_error
+        - event_type_not_found
+        - slot_conflict
+        - slot_unavailable
+        - internal_error
+      description: Код ошибки для обработки на клиенте.
+    EventType:
+      type: object
+      required:
+        - id
+        - title
+        - description
+        - durationMinutes
+      properties:
+        id:
+          type: string
+          description: UUID, сгенерированный сервером.
+        title:
+          type: string
+          minLength: 1
+          maxLength: 120
+          description: Название типа встречи.
+        description:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          description: Описание типа встречи.
+        durationMinutes:
+          type: integer
+          format: int32
+          minimum: 15
+          maximum: 540
+          description: 'Длительность встречи в минутах: 15…540, кратно 15.'
+      description: Тип встречи, создаваемый владельцем календаря.
+    HealthResponse:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          description: 'Статус приложения и БД: ok.'
+      description: Ответ проверки работоспособности.
+    ProblemDetails:
+      type: object
+      required:
+        - type
+        - title
+        - status
+        - detail
+        - code
+      properties:
+        type:
+          type: string
+          description: URI типа ошибки.
+        title:
+          type: string
+          description: Краткое человекочитаемое название.
+        status:
+          type: integer
+          format: int32
+          description: HTTP-статус.
+        detail:
+          type: string
+          description: Подробное описание для пользователя.
+        code:
+          $ref: '#/components/schemas/ErrorCode'
+          description: Машиночитаемый код ошибки.
+        instance:
+          type: string
+          description: URI запроса, если применимо.
+      description: Ошибка в формате RFC 9457 application/problem+json.
+    Slot:
+      type: object
+      required:
+        - start
+        - end
+        - available
+      properties:
+        start:
+          type: string
+          format: date-time
+          description: Начало слота (RFC 3339 с явным смещением).
+        end:
+          type: string
+          format: date-time
+          description: 'Окончание слота: start + durationMinutes.'
+        available:
+          type: boolean
+          description: Свободен ли слот для записи.
+      description: Кандидатный слот записи.
+    UpcomingBooking:
+      type: object
+      required:
+        - id
+        - eventType
+        - start
+        - end
+        - guestName
+        - guestContact
+        - createdAt
+      properties:
+        id:
+          type: string
+          description: UUID брони.
+        eventType:
+          $ref: '#/components/schemas/EventType'
+          description: Тип встречи.
+        start:
+          type: string
+          format: date-time
+          description: Начало встречи.
+        end:
+          type: string
+          format: date-time
+          description: Окончание встречи.
+        guestName:
+          type: string
+          description: Имя гостя.
+        guestContact:
+          type: string
+          description: Контакт гостя.
+        createdAt:
+          type: string
+          format: date-time
+          description: Время создания брони.
+      description: Предстоящая встреча в списке владельца.
+    Versions:
+      type: string
+      enum:
+        - 1.0.0
+servers:
+  - url: http://localhost:8080
+    description: Local development
+    variables: {}

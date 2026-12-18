@@ -44,6 +44,7 @@ default = ["postgres", "api", "web"]
 description = "Установка зависимостей и git-хуков"
 run = [
   "pnpm --dir frontend install --frozen-lockfile",
+  "pnpm --dir contract install --frozen-lockfile",
   "go -C backend mod download",
   "hk install",
 ]
@@ -57,6 +58,21 @@ run = "pnpm dev --host 127.0.0.1"
 description = "Go API-сервер"
 dir = "backend"
 run = "go run ."
+
+[tasks.gen]
+description = "Генерация OpenAPI, TS SDK и Go-интерфейса из TypeSpec"
+run = [
+  "pnpm --dir contract compile",
+  "pnpm --dir contract exec openapi-ts",
+  "go -C backend tool oapi-codegen -config oapi-codegen.yaml ../contract/openapi.yaml",
+]
+
+[tasks."gen:check"]
+description = "Проверка, что сгенерированные артефакты актуальны"
+run = [
+  { task = "gen" },
+  "node contract/scripts/check-generated.mjs",
+]
 
 [tasks."lint:frontend"]
 description = "oxlint для фронтенда"
@@ -105,11 +121,12 @@ daemons = ["postgres"]
 run = "go test ./smoke -count=1"
 
 [tasks.check]
-description = "Линтер, типы, сборка и дымовой тест"
+description = "Линтер, типы, генерация, сборка и дымовой тест"
 daemons = ["postgres"]
 run = [
   { task = "lint" },
   { task = "typecheck" },
+  { task = "gen:check" },
   { task = "build" },
   { task = "smoke" },
 ]
