@@ -116,7 +116,7 @@ paths:
         - EventTypes
     post:
       operationId: EventTypes_createEventType
-      description: Создание типа встречи владельцем. id (UUID) генерирует сервер.
+      description: Создание типа встречи владельцем. id (slug) задаёт владелец.
       parameters: []
       responses:
         '201':
@@ -127,6 +127,12 @@ paths:
                 $ref: '#/components/schemas/EventType'
         '400':
           description: The server could not understand the request due to invalid syntax.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ProblemDetails'
+        '409':
+          description: The request conflicts with the current state of the server.
           content:
             application/problem+json:
               schema:
@@ -155,7 +161,6 @@ paths:
           required: true
           schema:
             type: string
-            format: uuid
       responses:
         '200':
           description: The request has succeeded.
@@ -265,8 +270,7 @@ components:
           description: UUID брони.
         eventTypeId:
           type: string
-          format: uuid
-          description: Идентификатор типа встречи.
+          description: Slug-идентификатор типа встречи.
         start:
           type: string
           format: date-time
@@ -296,8 +300,7 @@ components:
       properties:
         eventTypeId:
           type: string
-          format: uuid
-          description: Идентификатор типа встречи.
+          description: Slug-идентификатор типа встречи.
         start:
           type: string
           format: date-time
@@ -316,10 +319,17 @@ components:
     CreateEventTypeRequest:
       type: object
       required:
+        - id
         - title
         - description
         - durationMinutes
       properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: ^[a-z0-9]+(?:-[a-z0-9]+)*$
+          description: 'Owner-defined slug: строчная латиница, цифры и одиночные дефисы; от 1 до 64 символов, без ведущего, хвостового и двойного дефиса.'
         title:
           type: string
           minLength: 1
@@ -336,12 +346,13 @@ components:
           minimum: 15
           maximum: 540
           description: 'Длительность встречи в минутах: 15…540, кратно 15.'
-      description: Запрос на создание типа встречи. id генерирует сервер.
+      description: Запрос на создание типа встречи. id задаёт владелец.
     ErrorCode:
       type: string
       enum:
         - validation_error
         - event_type_not_found
+        - event_type_exists
         - slot_conflict
         - slot_unavailable
         - internal_error
@@ -356,8 +367,10 @@ components:
       properties:
         id:
           type: string
-          format: uuid
-          description: UUID, сгенерированный сервером.
+          minLength: 1
+          maxLength: 64
+          pattern: ^[a-z0-9]+(?:-[a-z0-9]+)*$
+          description: 'Owner-defined slug: строчная латиница, цифры и одиночные дефисы; от 1 до 64 символов, без ведущего, хвостового и двойного дефиса.'
         title:
           type: string
           minLength: 1

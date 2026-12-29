@@ -1,22 +1,28 @@
 package policy
 
 import (
+	"regexp"
 	"time"
 	_ "time/tzdata"
 )
 
 const (
-	TimeZone       = "Europe/Moscow"
-	WorkStartHour  = 9
-	WorkEndHour    = 18
-	WindowDays     = 14
-	MinDuration    = 15
-	MaxDuration    = 540
-	DurationStep   = 15
-	MinutesPerHour = 60
+	TimeZone             = "Europe/Moscow"
+	WorkStartHour        = 9
+	WorkEndHour          = 18
+	WindowDays           = 14
+	MinDuration          = 15
+	MaxDuration          = 540
+	DurationStep         = 15
+	MinutesPerHour       = 60
+	MaxEventTypeIDLength = 64
 )
 
-var Location = mustLoadLocation()
+var (
+	Location = mustLoadLocation()
+
+	eventTypeIDPattern = regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
+)
 
 func mustLoadLocation() *time.Location {
 	loc, err := time.LoadLocation(TimeZone)
@@ -48,6 +54,14 @@ type Window struct {
 // ValidDuration reports whether minutes is an allowed event type duration.
 func ValidDuration(minutes int) bool {
 	return minutes >= MinDuration && minutes <= MaxDuration && minutes%DurationStep == 0
+}
+
+// ValidEventTypeID reports whether id is an owner-defined event type slug.
+func ValidEventTypeID(id string) bool {
+	if len(id) < 1 || len(id) > MaxEventTypeIDLength {
+		return false
+	}
+	return eventTypeIDPattern.MatchString(id)
 }
 
 // WindowFrom computes the booking window for the given instant and duration.

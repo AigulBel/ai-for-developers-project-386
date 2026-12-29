@@ -3,6 +3,7 @@ import {
   Badge,
   Button,
   Center,
+  Code,
   Loader,
   NumberInput,
   Paper,
@@ -21,16 +22,21 @@ import {
 } from '../api';
 
 type FormErrors = {
+  id?: string;
   title?: string;
   description?: string;
   durationMinutes?: string;
 };
+
+const EVENT_TYPE_ID_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const EVENT_TYPE_ID_MAX_LENGTH = 64;
 
 export function AdminEventTypesPage() {
   const [eventTypes, setEventTypes] = useState<EventType[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
+  const [id, setId] = useState('');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [durationMinutes, setDurationMinutes] = useState<number | string>(30);
@@ -87,8 +93,19 @@ export function AdminEventTypesPage() {
 
   function validateForm(): boolean {
     const errors: FormErrors = {};
+    const trimmedID = id.trim();
     const trimmedTitle = title.trim();
     const trimmedDescription = description.trim();
+
+    if (trimmedID === '') {
+      errors.id = 'Укажите ID типа встречи.';
+    } else if (
+      trimmedID.length > EVENT_TYPE_ID_MAX_LENGTH ||
+      !EVENT_TYPE_ID_PATTERN.test(trimmedID)
+    ) {
+      errors.id =
+        'ID должен состоять из строчных латинских букв, цифр и одиночных дефисов, быть длиной от 1 до 64 символов, не начинаться и не заканчиваться дефисом и не содержать двойной дефис.';
+    }
 
     if (trimmedTitle === '') {
       errors.title = 'Укажите название типа встречи.';
@@ -131,6 +148,7 @@ export function AdminEventTypesPage() {
     try {
       const { data, error, response } = await eventTypesCreateEventType({
         body: {
+          id: id.trim(),
           title: title.trim(),
           description: description.trim(),
           durationMinutes: duration,
@@ -141,6 +159,7 @@ export function AdminEventTypesPage() {
         return;
       }
       setEventTypes((previous) => [...previous, data]);
+      setId('');
       setTitle('');
       setDescription('');
       setDurationMinutes(30);
@@ -178,6 +197,15 @@ export function AdminEventTypesPage() {
               </Alert>
             )}
 
+            <TextInput
+              label="ID"
+              placeholder="Например, intro"
+              description="Строчная латиница, цифры и одиночные дефисы; от 1 до 64 символов, без дефиса в начале, конце и подряд. Пробелы по краям обрезаются, регистр не меняется."
+              value={id}
+              onChange={(event) => setId(event.currentTarget.value)}
+              error={formErrors.id}
+              required
+            />
             <TextInput
               label="Название"
               placeholder="Например, Знакомство"
@@ -253,6 +281,9 @@ export function AdminEventTypesPage() {
                     <Badge variant="light">{eventType.durationMinutes} мин</Badge>
                   </div>
                   <Text>{eventType.description}</Text>
+                  <Text size="sm" c="dimmed">
+                    ID: <Code>{eventType.id}</Code>
+                  </Text>
                 </Stack>
               </article>
             ))}

@@ -53,7 +53,7 @@ export type Booking = {
      */
     id: string;
     /**
-     * Идентификатор типа встречи.
+     * Slug-идентификатор типа встречи.
      */
     eventTypeId: string;
     /**
@@ -83,7 +83,7 @@ export type Booking = {
  */
 export type CreateBookingRequest = {
     /**
-     * Идентификатор типа встречи.
+     * Slug-идентификатор типа встречи.
      */
     eventTypeId: string;
     /**
@@ -101,9 +101,13 @@ export type CreateBookingRequest = {
 };
 
 /**
- * Запрос на создание типа встречи. id генерирует сервер.
+ * Запрос на создание типа встречи. id задаёт владелец.
  */
 export type CreateEventTypeRequest = {
+    /**
+     * Owner-defined slug: строчная латиница, цифры и одиночные дефисы; от 1 до 64 символов, без ведущего, хвостового и двойного дефиса.
+     */
+    id: string;
     /**
      * Название типа встречи.
      */
@@ -121,14 +125,14 @@ export type CreateEventTypeRequest = {
 /**
  * Код ошибки для обработки на клиенте.
  */
-export type ErrorCode = 'validation_error' | 'event_type_not_found' | 'slot_conflict' | 'slot_unavailable' | 'internal_error';
+export type ErrorCode = 'validation_error' | 'event_type_not_found' | 'event_type_exists' | 'slot_conflict' | 'slot_unavailable' | 'internal_error';
 
 /**
  * Тип встречи, создаваемый владельцем календаря.
  */
 export type EventType = {
     /**
-     * UUID, сгенерированный сервером.
+     * Owner-defined slug: строчная латиница, цифры и одиночные дефисы; от 1 до 64 символов, без ведущего, хвостового и двойного дефиса.
      */
     id: string;
     /**
@@ -342,6 +346,10 @@ export type EventTypesCreateEventTypeErrors = {
      * The server could not understand the request due to invalid syntax.
      */
     400: ProblemDetails;
+    /**
+     * The request conflicts with the current state of the server.
+     */
+    409: ProblemDetails;
     /**
      * Server error
      */

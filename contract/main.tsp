@@ -39,6 +39,9 @@ enum ErrorCode {
   @doc("Тип встречи не найден.")
   event_type_not_found,
 
+  @doc("Тип встречи с таким ID уже существует.")
+  event_type_exists,
+
   @doc("Выбранное время уже занято или пересекается с существующей бронью.")
   slot_conflict,
 
@@ -120,8 +123,10 @@ model HealthResponse {
 
 @doc("Тип встречи, создаваемый владельцем календаря.")
 model EventType {
-  @doc("UUID, сгенерированный сервером.")
-  @format("uuid")
+  @doc("Owner-defined slug: строчная латиница, цифры и одиночные дефисы; от 1 до 64 символов, без ведущего, хвостового и двойного дефиса.")
+  @minLength(1)
+  @maxLength(64)
+  @pattern("^[a-z0-9]+(?:-[a-z0-9]+)*$")
   id: string;
 
   @doc("Название типа встречи.")
@@ -140,8 +145,14 @@ model EventType {
   durationMinutes: int32;
 }
 
-@doc("Запрос на создание типа встречи. id генерирует сервер.")
+@doc("Запрос на создание типа встречи. id задаёт владелец.")
 model CreateEventTypeRequest {
+  @doc("Owner-defined slug: строчная латиница, цифры и одиночные дефисы; от 1 до 64 символов, без ведущего, хвостового и двойного дефиса.")
+  @minLength(1)
+  @maxLength(64)
+  @pattern("^[a-z0-9]+(?:-[a-z0-9]+)*$")
+  id: string;
+
   @doc("Название типа встречи.")
   @minLength(1)
   @maxLength(1000)
@@ -205,8 +216,7 @@ model Availability {
 
 @doc("Запрос на создание брони. end вычисляет сервер.")
 model CreateBookingRequest {
-  @doc("Идентификатор типа встречи.")
-  @format("uuid")
+  @doc("Slug-идентификатор типа встречи.")
   eventTypeId: string;
 
   @doc("Начало встречи (RFC 3339 с явным смещением); должно совпадать с кандидатным стартом в текущем окне.")
@@ -229,8 +239,7 @@ model Booking {
   @format("uuid")
   id: string;
 
-  @doc("Идентификатор типа встречи.")
-  @format("uuid")
+  @doc("Slug-идентификатор типа встречи.")
   eventTypeId: string;
 
   @doc("Начало встречи.")
@@ -294,17 +303,18 @@ interface EventTypes {
   @get
   listEventTypes(): EventType[] | ProblemInternal;
 
-  @doc("Создание типа встречи владельцем. id (UUID) генерирует сервер.")
+  @doc("Создание типа встречи владельцем. id (slug) задаёт владелец.")
   @post
   createEventType(@body body: CreateEventTypeRequest):
     | EventTypeCreated
     | ProblemValidation
+    | ProblemConflict
     | ProblemInternal;
 
   @doc("Доступность выбранного типа встречи на 14 дней текущего окна.")
   @route("/{eventTypeId}/availability")
   @get
-  getAvailability(@path @format("uuid") eventTypeId: string):
+  getAvailability(@path eventTypeId: string):
     | Availability
     | ProblemNotFound
     | ProblemInternal;

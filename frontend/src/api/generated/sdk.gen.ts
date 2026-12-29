@@ -41,7 +41,7 @@ export const bookingsCreateBooking = <ThrowOnError extends boolean = false>(opti
 export const eventTypesListEventTypes = <ThrowOnError extends boolean = false>(options?: Options<EventTypesListEventTypesData, ThrowOnError>): RequestResult<EventTypesListEventTypesResponses, EventTypesListEventTypesErrors, ThrowOnError> => (options?.client ?? client).get<EventTypesListEventTypesResponses, EventTypesListEventTypesErrors, ThrowOnError>({ url: '/api/event-types', ...options });
 
 /**
- * Создание типа встречи владельцем. id (UUID) генерирует сервер.
+ * Создание типа встречи владельцем. id (slug) задаёт владелец.
  */
 export const eventTypesCreateEventType = <ThrowOnError extends boolean = false>(options: Options<EventTypesCreateEventTypeData, ThrowOnError>): RequestResult<EventTypesCreateEventTypeResponses, EventTypesCreateEventTypeErrors, ThrowOnError> => (options.client ?? client).post<EventTypesCreateEventTypeResponses, EventTypesCreateEventTypeErrors, ThrowOnError>({
     url: '/api/event-types',

@@ -99,6 +99,41 @@ func TestCandidateSlot(t *testing.T) {
 	}
 }
 
+func TestValidEventTypeID(t *testing.T) {
+	valid := []string{
+		"a",
+		"intro",
+		"deep-session",
+		"type-44444444-4444-4444-8444-444444444444",
+		"a1-b2-c3",
+		"0123456789",
+		"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+	}
+	for _, id := range valid {
+		if !ValidEventTypeID(id) {
+			t.Errorf("ValidEventTypeID(%q) = false, want true", id)
+		}
+	}
+
+	invalid := []string{
+		"",
+		"Intro",
+		"my type",
+		"my_type",
+		"-intro",
+		"intro-",
+		"deep--session",
+		"привет",
+		"intro!",
+		"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+	}
+	for _, id := range invalid {
+		if ValidEventTypeID(id) {
+			t.Errorf("ValidEventTypeID(%q) = true, want false", id)
+		}
+	}
+}
+
 func TestValidDuration(t *testing.T) {
 	for _, valid := range []int{15, 30, 45, 60, 90, 120, 540} {
 		if !ValidDuration(valid) {

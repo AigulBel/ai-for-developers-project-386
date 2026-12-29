@@ -9,7 +9,7 @@ import type {
 } from '../api';
 
 export const firstEventType: EventType = {
-  id: '11111111-1111-4111-8111-111111111111',
+  id: 'intro',
   title: 'Знакомство',
   description: 'Короткая встреча, чтобы обсудить задачу.',
   durationMinutes: 30,
@@ -18,13 +18,13 @@ export const firstEventType: EventType = {
 export const seedEventTypes: EventType[] = [
   firstEventType,
   {
-    id: '22222222-2222-4222-8222-222222222222',
+    id: 'consultation',
     title: 'Консультация',
     description: 'Подробный разбор вопроса.',
     durationMinutes: 60,
   },
   {
-    id: '33333333-3333-4333-8333-333333333333',
+    id: 'deep-session',
     title: 'Глубокая сессия',
     description: 'Длительная встреча для большого объёма работы.',
     durationMinutes: 90,

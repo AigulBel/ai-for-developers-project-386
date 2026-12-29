@@ -23,6 +23,8 @@ export function apiErrorMessage(error: unknown, status?: number): string {
         : 'Проверьте заполнение полей.';
     case 'event_type_not_found':
       return 'Тип встречи не найден.';
+    case 'event_type_exists':
+      return 'Тип встречи с таким ID уже существует.';
     case 'slot_conflict':
       return 'Это время уже занято. Мы обновили расписание — выберите другой свободный слот.';
     case 'slot_unavailable':

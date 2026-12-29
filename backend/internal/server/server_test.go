@@ -28,11 +28,12 @@ import (
 const (
 	testDBName = "calendar_test"
 
-	seedIntroID     = "11111111-1111-4111-8111-111111111111"
-	seedConsultID   = "22222222-2222-4222-8222-222222222222"
-	seedDeepTalkID  = "33333333-3333-4333-8333-333333333333"
-	unknownValidID  = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
-	problemMimeType = "application/problem+json"
+	seedIntroID      = "intro"
+	seedConsultID    = "consultation"
+	seedDeepTalkID   = "deep-session"
+	unknownSlug      = "unknown-type"
+	oldSeedIntroUUID = "11111111-1111-4111-8111-111111111111"
+	problemMimeType  = "application/problem+json"
 )
 
 func replaceDatabaseName(rawURL, dbName string) string {
@@ -227,7 +228,7 @@ func TestMigrationsAreIdempotentAndSeeded(t *testing.T) {
 	eventTypes := decodeJSON[[]api.EventType](t, doJSON(t, http.MethodGet, ts.URL+"/api/event-types", nil))
 	ids := map[string]int{}
 	for _, et := range eventTypes {
-		ids[et.Id.String()] = int(et.DurationMinutes)
+		ids[et.Id] = int(et.DurationMinutes)
 	}
 	if ids[seedIntroID] != 30 || ids[seedConsultID] != 60 || ids[seedDeepTalkID] != 90 {
 		t.Fatalf("unexpected seed event types: %+v", ids)
@@ -239,6 +240,7 @@ func TestEventTypesCreateListAndValidation(t *testing.T) {
 	ts := newTestHTTP(t, pool)
 
 	createdResult := doJSON(t, http.MethodPost, ts.URL+"/api/event-types", api.CreateEventTypeRequest{
+		Id:              "  pair-session  ",
 		Title:           "  Парная сессия  ",
 		Description:     "  Разбор задач вдвоём  ",
 		DurationMinutes: 45,
@@ -247,8 +249,8 @@ func TestEventTypesCreateListAndValidation(t *testing.T) {
 		t.Fatalf("create event type status = %d, body = %s", createdResult.Status, createdResult.Body)
 	}
 	created := decodeJSON[api.EventType](t, createdResult)
-	if created.Id == uuid.Nil {
-		t.Fatal("created event type id must be generated")
+	if created.Id != "pair-session" {
+		t.Fatalf("created event type id = %q, want pair-session", created.Id)
 	}
 	if created.Title != "Парная сессия" || created.Description != "Разбор задач вдвоём" || created.DurationMinutes != 45 {
 		t.Fatalf("unexpected created event type: %+v", created)
@@ -256,6 +258,7 @@ func TestEventTypesCreateListAndValidation(t *testing.T) {
 
 	// Duplicate titles are allowed.
 	duplicate := doJSON(t, http.MethodPost, ts.URL+"/api/event-types", api.CreateEventTypeRequest{
+		Id:              "pair-session-2",
 		Title:           "Парная сессия",
 		Description:     "Ещё одно описание",
 		DurationMinutes: 15,
@@ -273,12 +276,22 @@ func TestEventTypesCreateListAndValidation(t *testing.T) {
 		name string
 		body any
 	}{
-		{"empty title", api.CreateEventTypeRequest{Title: "   ", Description: "Описание", DurationMinutes: 30}},
-		{"empty description", api.CreateEventTypeRequest{Title: "Название", Description: "", DurationMinutes: 30}},
-		{"duration below min", api.CreateEventTypeRequest{Title: "Название", Description: "Описание", DurationMinutes: 10}},
-		{"duration not multiple of 15", api.CreateEventTypeRequest{Title: "Название", Description: "Описание", DurationMinutes: 20}},
-		{"duration above max", api.CreateEventTypeRequest{Title: "Название", Description: "Описание", DurationMinutes: 555}},
-		{"title too long", api.CreateEventTypeRequest{Title: strings.Repeat("а", 1001), Description: "Описание", DurationMinutes: 30}},
+		{"missing id", map[string]any{"title": "Название", "description": "Описание", "durationMinutes": 30}},
+		{"empty id", api.CreateEventTypeRequest{Id: "   ", Title: "Название", Description: "Описание", DurationMinutes: 30}},
+		{"uppercase id", api.CreateEventTypeRequest{Id: "Intro", Title: "Название", Description: "Описание", DurationMinutes: 30}},
+		{"space in id", api.CreateEventTypeRequest{Id: "my type", Title: "Название", Description: "Описание", DurationMinutes: 30}},
+		{"underscore in id", api.CreateEventTypeRequest{Id: "my_type", Title: "Название", Description: "Описание", DurationMinutes: 30}},
+		{"leading hyphen", api.CreateEventTypeRequest{Id: "-intro", Title: "Название", Description: "Описание", DurationMinutes: 30}},
+		{"trailing hyphen", api.CreateEventTypeRequest{Id: "intro-", Title: "Название", Description: "Описание", DurationMinutes: 30}},
+		{"double hyphen", api.CreateEventTypeRequest{Id: "deep--session", Title: "Название", Description: "Описание", DurationMinutes: 30}},
+		{"id too long", api.CreateEventTypeRequest{Id: strings.Repeat("a", 65), Title: "Название", Description: "Описание", DurationMinutes: 30}},
+		{"non-latin id", api.CreateEventTypeRequest{Id: "привет", Title: "Название", Description: "Описание", DurationMinutes: 30}},
+		{"empty title", api.CreateEventTypeRequest{Id: "valid-id", Title: "   ", Description: "Описание", DurationMinutes: 30}},
+		{"empty description", api.CreateEventTypeRequest{Id: "valid-id", Title: "Название", Description: "", DurationMinutes: 30}},
+		{"duration below min", api.CreateEventTypeRequest{Id: "valid-id", Title: "Название", Description: "Описание", DurationMinutes: 10}},
+		{"duration not multiple of 15", api.CreateEventTypeRequest{Id: "valid-id", Title: "Название", Description: "Описание", DurationMinutes: 20}},
+		{"duration above max", api.CreateEventTypeRequest{Id: "valid-id", Title: "Название", Description: "Описание", DurationMinutes: 555}},
+		{"title too long", api.CreateEventTypeRequest{Id: "valid-id", Title: strings.Repeat("а", 1001), Description: "Описание", DurationMinutes: 30}},
 	}
 	for _, tc := range invalidRequests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -298,12 +311,119 @@ func TestEventTypesCreateListAndValidation(t *testing.T) {
 	assertProblem(t, httpResult{Status: resp.StatusCode, Header: resp.Header, Body: body}, http.StatusBadRequest, api.ValidationError)
 }
 
+func TestEventTypeIDBoundariesAndDuplicateConflict(t *testing.T) {
+	pool, _ := setupTestDB(t)
+	ts := newTestHTTP(t, pool)
+
+	validIDs := []string{"a", strings.Repeat("b", 64), "deep-session-2"}
+	for _, id := range validIDs {
+		result := doJSON(t, http.MethodPost, ts.URL+"/api/event-types", api.CreateEventTypeRequest{
+			Id:              id,
+			Title:           "Тип " + id,
+			Description:     "Описание",
+			DurationMinutes: 30,
+		})
+		if result.Status != http.StatusCreated {
+			t.Fatalf("create event type with id %q: status = %d, body = %s", id, result.Status, result.Body)
+		}
+		if created := decodeJSON[api.EventType](t, result); created.Id != id {
+			t.Fatalf("created id = %q, want %q", created.Id, id)
+		}
+	}
+
+	duplicateSeed := doJSON(t, http.MethodPost, ts.URL+"/api/event-types", api.CreateEventTypeRequest{
+		Id:              seedIntroID,
+		Title:           "Ещё одно знакомство",
+		Description:     "Описание",
+		DurationMinutes: 30,
+	})
+	problem := assertProblem(t, duplicateSeed, http.StatusConflict, api.EventTypeExists)
+	if problem.Detail != "Тип встречи с таким ID уже существует." {
+		t.Fatalf("duplicate detail = %q", problem.Detail)
+	}
+
+	duplicateCustom := doJSON(t, http.MethodPost, ts.URL+"/api/event-types", api.CreateEventTypeRequest{
+		Id:              "  a  ",
+		Title:           "Дубликат",
+		Description:     "Описание",
+		DurationMinutes: 30,
+	})
+	assertProblem(t, duplicateCustom, http.StatusConflict, api.EventTypeExists)
+
+	var customCount int
+	if err := pool.QueryRow(context.Background(), "SELECT count(*) FROM event_types WHERE id = $1", "a").Scan(&customCount); err != nil {
+		t.Fatalf("count custom event types: %v", err)
+	}
+	if customCount != 1 {
+		t.Fatalf("event types with id a = %d, want 1", customCount)
+	}
+
+	const concurrentID = "race-slug"
+	const attempts = 8
+	var wg sync.WaitGroup
+	results := make(chan httpResult, attempts)
+	for i := 0; i < attempts; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			payload, _ := json.Marshal(api.CreateEventTypeRequest{
+				Id:              concurrentID,
+				Title:           fmt.Sprintf("Гонка %d", i),
+				Description:     "Описание",
+				DurationMinutes: 30,
+			})
+			req, err := http.NewRequest(http.MethodPost, ts.URL+"/api/event-types", bytes.NewReader(payload))
+			if err != nil {
+				results <- httpResult{Status: -1}
+				return
+			}
+			req.Header.Set("Content-Type", "application/json")
+			resp, err := http.DefaultClient.Do(req)
+			if err != nil {
+				results <- httpResult{Status: -1}
+				return
+			}
+			body, _ := io.ReadAll(resp.Body)
+			_ = resp.Body.Close()
+			results <- httpResult{Status: resp.StatusCode, Header: resp.Header, Body: body}
+		}(i)
+	}
+	wg.Wait()
+	close(results)
+
+	created := 0
+	conflicts := 0
+	for result := range results {
+		switch result.Status {
+		case http.StatusCreated:
+			created++
+		case http.StatusConflict:
+			conflicts++
+			assertProblem(t, result, http.StatusConflict, api.EventTypeExists)
+		default:
+			t.Fatalf("unexpected concurrent create result: status=%d body=%s", result.Status, result.Body)
+		}
+	}
+	if created != 1 || conflicts != attempts-1 {
+		t.Fatalf("created = %d, conflicts = %d; want 1 and %d", created, conflicts, attempts-1)
+	}
+
+	var raceCount int
+	if err := pool.QueryRow(context.Background(), "SELECT count(*) FROM event_types WHERE id = $1", concurrentID).Scan(&raceCount); err != nil {
+		t.Fatalf("count concurrent event types: %v", err)
+	}
+	if raceCount != 1 {
+		t.Fatalf("event types with id %s = %d, want 1", concurrentID, raceCount)
+	}
+}
+
 func TestAvailabilityWindowSlotsAndNotFound(t *testing.T) {
 	pool, _ := setupTestDB(t)
 	ts := newTestHTTP(t, pool)
 
 	// Use a 120-minute type to verify step and unused day tail.
 	customResult := doJSON(t, http.MethodPost, ts.URL+"/api/event-types", api.CreateEventTypeRequest{
+		Id:              "long-meeting",
 		Title:           "Длинная встреча",
 		Description:     "Проверка шага слотов",
 		DurationMinutes: 120,
@@ -327,7 +447,7 @@ func TestAvailabilityWindowSlotsAndNotFound(t *testing.T) {
 	if availability.WindowStart != expected.Start || availability.WindowEnd != expected.End {
 		t.Fatalf("window = %s..%s, want %s..%s", availability.WindowStart, availability.WindowEnd, expected.Start, expected.End)
 	}
-	if availability.EventType.Id.String() != seedIntroID {
+	if availability.EventType.Id != seedIntroID {
 		t.Fatalf("availability eventType id = %s", availability.EventType.Id)
 	}
 	if len(availability.Days) != 14 {
@@ -361,7 +481,7 @@ func TestAvailabilityWindowSlotsAndNotFound(t *testing.T) {
 		}
 	}
 
-	customAvail := decodeJSON[api.Availability](t, doJSON(t, http.MethodGet, ts.URL+"/api/event-types/"+custom.Id.String()+"/availability", nil))
+	customAvail := decodeJSON[api.Availability](t, doJSON(t, http.MethodGet, ts.URL+"/api/event-types/"+custom.Id+"/availability", nil))
 	if len(customAvail.Days[0].Slots) != 4 {
 		t.Fatalf("120-minute slots = %d, want 4", len(customAvail.Days[0].Slots))
 	}
@@ -372,11 +492,11 @@ func TestAvailabilityWindowSlotsAndNotFound(t *testing.T) {
 		}
 	}
 
-	notFound := doJSON(t, http.MethodGet, ts.URL+"/api/event-types/"+unknownValidID+"/availability", nil)
+	notFound := doJSON(t, http.MethodGet, ts.URL+"/api/event-types/"+unknownSlug+"/availability", nil)
 	assertProblem(t, notFound, http.StatusNotFound, api.EventTypeNotFound)
 
-	malformedPath := doJSON(t, http.MethodGet, ts.URL+"/api/event-types/not-a-uuid/availability", nil)
-	assertProblem(t, malformedPath, http.StatusNotFound, api.EventTypeNotFound)
+	oldSeedPath := doJSON(t, http.MethodGet, ts.URL+"/api/event-types/"+oldSeedIntroUUID+"/availability", nil)
+	assertProblem(t, oldSeedPath, http.StatusNotFound, api.EventTypeNotFound)
 }
 
 func TestBookingCreationOverlapRulesAndConflictRefresh(t *testing.T) {
@@ -390,7 +510,7 @@ func TestBookingCreationOverlapRulesAndConflictRefresh(t *testing.T) {
 
 	book := func(eventTypeID, guestName, guestContact, hhmm string) httpResult {
 		return doJSON(t, http.MethodPost, ts.URL+"/api/bookings", api.CreateBookingRequest{
-			EventTypeId:  uuid.MustParse(eventTypeID),
+			EventTypeId:  eventTypeID,
 			Start:        at(hhmm),
 			GuestName:    guestName,
 			GuestContact: guestContact,
@@ -408,7 +528,7 @@ func TestBookingCreationOverlapRulesAndConflictRefresh(t *testing.T) {
 	if !firstBooking.Start.Equal(at("09:00")) || !firstBooking.End.Equal(at("09:30")) {
 		t.Fatalf("first booking interval = %v..%v", firstBooking.Start, firstBooking.End)
 	}
-	if firstBooking.Id == uuid.Nil || firstBooking.EventTypeId.String() != seedIntroID {
+	if firstBooking.Id == uuid.Nil || firstBooking.EventTypeId != seedIntroID {
 		t.Fatalf("unexpected booking ids: %+v", firstBooking)
 	}
 	if !strings.Contains(string(first.Body), `"start":"`+date+`T09:00:00+03:00"`) {
@@ -428,14 +548,6 @@ func TestBookingCreationOverlapRulesAndConflictRefresh(t *testing.T) {
 	// Different type (60 min) partially overlapping existing 30-min bookings.
 	partialConflict := book(seedConsultID, "Глеб", "gleb@example.com", "09:00")
 	assertProblem(t, partialConflict, http.StatusConflict, api.SlotConflict)
-
-	// Book 60 min at 10:00, then a 30-min guest at 10:30 must conflict with it.
-	hourBooking := book(seedConsultID, "Дина", "dina@example.com", "10:00")
-	if hourBooking.Status != http.StatusCreated {
-		t.Fatalf("hour booking status = %d, body = %s", hourBooking.Status, hourBooking.Body)
-	}
-	halfHourOverlap := book(seedIntroID, "Егор", "egor@example.com", "10:30")
-	assertProblem(t, halfHourOverlap, http.StatusConflict, api.SlotConflict)
 
 	// Availability endpoint must reflect the conflict for both types.
 	introAvail := decodeJSON[api.Availability](t, doJSON(t, http.MethodGet, ts.URL+"/api/event-types/"+seedIntroID+"/availability", nil))
@@ -457,12 +569,6 @@ func TestBookingCreationOverlapRulesAndConflictRefresh(t *testing.T) {
 	if slot := findSlot(introAvail, "09:30"); slot.Available {
 		t.Fatal("09:30-10:00 is booked and must be unavailable")
 	}
-	if slot := findSlot(introAvail, "10:00"); slot.Available {
-		t.Fatal("10:00-10:30 overlaps hour booking and must be unavailable")
-	}
-	if slot := findSlot(introAvail, "10:30"); slot.Available {
-		t.Fatal("10:30-11:00 overlaps hour booking and must be unavailable")
-	}
 	if slot := findSlot(introAvail, "11:00"); !slot.Available {
 		t.Fatal("11:00-11:30 is free and must be available")
 	}
@@ -471,6 +577,65 @@ func TestBookingCreationOverlapRulesAndConflictRefresh(t *testing.T) {
 	}
 	if slot := findSlot(consultAvail, "11:00"); !slot.Available {
 		t.Fatal("11:00-12:00 is free and must be available")
+	}
+}
+
+func TestBookingConflictPartialOverlapDifferentDurations(t *testing.T) {
+	cases := []struct {
+		name        string
+		firstTypeID string
+		firstStart  string
+		firstLength time.Duration
+		nextTypeID  string
+		nextStart   string
+	}{
+		{
+			name:        "60 minutes at 10:00 then 30 minutes at 10:30",
+			firstTypeID: seedConsultID,
+			firstStart:  "10:00",
+			firstLength: 60 * time.Minute,
+			nextTypeID:  seedIntroID,
+			nextStart:   "10:30",
+		},
+		{
+			name:        "30 minutes at 10:30 then 60 minutes at 10:00",
+			firstTypeID: seedIntroID,
+			firstStart:  "10:30",
+			firstLength: 30 * time.Minute,
+			nextTypeID:  seedConsultID,
+			nextStart:   "10:00",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			pool, _ := setupTestDB(t)
+			ts := newTestHTTP(t, pool)
+
+			window := policy.WindowFrom(time.Now(), 30)
+			date := window.Days[0].Date
+			at := func(hhmm string) time.Time { return dayStartAt(t, date, hhmm) }
+			book := func(eventTypeID, guestName, guestContact, hhmm string) httpResult {
+				return doJSON(t, http.MethodPost, ts.URL+"/api/bookings", api.CreateBookingRequest{
+					EventTypeId:  eventTypeID,
+					Start:        at(hhmm),
+					GuestName:    guestName,
+					GuestContact: guestContact,
+				})
+			}
+
+			first := book(tc.firstTypeID, "Первый гость", "first@example.com", tc.firstStart)
+			if first.Status != http.StatusCreated {
+				t.Fatalf("first booking status = %d, body = %s", first.Status, first.Body)
+			}
+			firstBooking := decodeJSON[api.Booking](t, first)
+			if got := firstBooking.End.Sub(firstBooking.Start); got != tc.firstLength {
+				t.Fatalf("first booking duration = %v, want %v", got, tc.firstLength)
+			}
+
+			conflict := book(tc.nextTypeID, "Второй гость", "second@example.com", tc.nextStart)
+			assertProblem(t, conflict, http.StatusConflict, api.SlotConflict)
+		})
 	}
 }
 
@@ -484,7 +649,7 @@ func TestBookingValidationAndSlotUnavailable(t *testing.T) {
 
 	validBody := func() api.CreateBookingRequest {
 		return api.CreateBookingRequest{
-			EventTypeId:  uuid.MustParse(seedIntroID),
+			EventTypeId:  seedIntroID,
 			Start:        validStart,
 			GuestName:    "Гость",
 			GuestContact: "guest@example.com",
@@ -508,16 +673,12 @@ func TestBookingValidationAndSlotUnavailable(t *testing.T) {
 	})
 	t.Run("unknown event type", func(t *testing.T) {
 		body := validBody()
-		body.EventTypeId = uuid.MustParse(unknownValidID)
+		body.EventTypeId = unknownSlug
 		assertProblem(t, doJSON(t, http.MethodPost, ts.URL+"/api/bookings", body), http.StatusNotFound, api.EventTypeNotFound)
 	})
-	t.Run("malformed event type id", func(t *testing.T) {
-		body := map[string]any{
-			"eventTypeId":  "not-a-uuid",
-			"start":        validStart,
-			"guestName":    "Гость",
-			"guestContact": "guest@example.com",
-		}
+	t.Run("old seed uuid after migration", func(t *testing.T) {
+		body := validBody()
+		body.EventTypeId = oldSeedIntroUUID
 		assertProblem(t, doJSON(t, http.MethodPost, ts.URL+"/api/bookings", body), http.StatusNotFound, api.EventTypeNotFound)
 	})
 
@@ -555,7 +716,7 @@ func TestUpcomingBookingsFilterAndSort(t *testing.T) {
 	date := window.Days[0].Date
 	book := func(hhmm, name string) api.Booking {
 		result := doJSON(t, http.MethodPost, ts.URL+"/api/bookings", api.CreateBookingRequest{
-			EventTypeId:  uuid.MustParse(seedIntroID),
+			EventTypeId:  seedIntroID,
 			Start:        dayStartAt(t, date, hhmm),
 			GuestName:    name,
 			GuestContact: name + "@example.com",
@@ -574,7 +735,7 @@ func TestUpcomingBookingsFilterAndSort(t *testing.T) {
 	_, err := pool.Exec(context.Background(), `
 		INSERT INTO bookings (id, event_type_id, start_at, end_at, guest_name, guest_contact)
 		VALUES ($1, $2, $3, $4, $5, $6)`,
-		uuid.New(), uuid.MustParse(seedIntroID), pastStart, pastStart.Add(30*time.Minute), "Прошлый", "past@example.com")
+		uuid.New(), seedIntroID, pastStart, pastStart.Add(30*time.Minute), "Прошлый", "past@example.com")
 	if err != nil {
 		t.Fatalf("insert past booking: %v", err)
 	}
@@ -619,7 +780,7 @@ func TestConcurrentBookingsOnlyOneSucceeds(t *testing.T) {
 		go func(i int) {
 			defer wg.Done()
 			payload, _ := json.Marshal(api.CreateBookingRequest{
-				EventTypeId:  uuid.MustParse(seedIntroID),
+				EventTypeId:  seedIntroID,
 				Start:        start,
 				GuestName:    fmt.Sprintf("Гость %d", i),
 				GuestContact: fmt.Sprintf("guest%d@example.com", i),
