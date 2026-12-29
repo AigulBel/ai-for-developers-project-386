@@ -6,11 +6,12 @@
   // или OAuth (токены хранятся вне репозитория).
   "mcp": {
     "servers": {
-      // Render MCP подключается по OAuth.
-      // После копирования: `opencode mcp list`, затем `/mcps` → render → вход в браузере.
-      "render": {
+      // Railway MCP подключается по OAuth.
+      // После копирования: `opencode mcp list`, затем `opencode mcp auth railway`
+      // или `/mcps` → railway → вход в браузере.
+      "railway": {
         "type": "remote",
-        "url": "https://mcp.render.com/mcp"
+        "url": "https://mcp.railway.com/mcp"
       }
       // Примеры передачи секретов через переменные окружения:
       // "headers": { "Authorization": "Bearer {env:MCP_API_KEY}" }

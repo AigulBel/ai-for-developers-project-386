@@ -5,7 +5,7 @@ import App from '../App';
 import { mockApi, problem, seedEventTypes } from '../test/helpers';
 
 const createdType = {
-  id: '44444444-4444-4444-8444-444444444444',
+  id: 'pair-session',
   title: 'Парная сессия',
   description: 'Разбор задач вдвоём.',
   durationMinutes: 45,
@@ -42,10 +42,12 @@ describe('AdminEventTypesPage', () => {
       name: 'Создать тип встречи',
     });
     await user.click(createButton);
-    expect(await screen.findByText('Укажите название типа встречи.')).toBeInTheDocument();
+    expect(await screen.findByText('Укажите ID типа встречи.')).toBeInTheDocument();
+    expect(screen.getByText('Укажите название типа встречи.')).toBeInTheDocument();
     expect(screen.getByText('Укажите описание типа встречи.')).toBeInTheDocument();
     expect(postedBody).toBeUndefined();
 
+    await user.type(screen.getByLabelText(/^ID/), `  ${createdType.id}  `);
     await user.type(screen.getByLabelText(/^Название/), createdType.title);
     await user.type(screen.getByLabelText(/^Описание/), createdType.description);
     const durationInput = screen.getByLabelText(/^Длительность, минут/);
@@ -55,6 +57,7 @@ describe('AdminEventTypesPage', () => {
 
     expect(await screen.findByText('Тип встречи создан.')).toBeInTheDocument();
     expect(postedBody).toEqual({
+      id: createdType.id,
       title: createdType.title,
       description: createdType.description,
       durationMinutes: 45,
@@ -65,8 +68,79 @@ describe('AdminEventTypesPage', () => {
       .closest('article');
     expect(createdCard).not.toBeNull();
     expect(within(createdCard as HTMLElement).getByText('45 мин')).toBeInTheDocument();
+    expect(within(createdCard as HTMLElement).getByText(createdType.id)).toBeInTheDocument();
+    expect(screen.getByLabelText(/^ID/)).toHaveValue('');
     expect(screen.getByLabelText(/^Название/)).toHaveValue('');
     expect(screen.getByLabelText(/^Описание/)).toHaveValue('');
+  });
+
+  it.each([
+    ['uppercase letters', 'Intro'],
+    ['space', 'my type'],
+    ['underscore', 'my_type'],
+    ['leading hyphen', '-intro'],
+    ['trailing hyphen', 'intro-'],
+    ['double hyphen', 'deep--session'],
+    ['too long', 'a'.repeat(65)],
+  ])('validates the ID format for %s before sending the request', async (_label, invalidID) => {
+    let postCalls = 0;
+    mockApi(({ method, pathname }) => {
+      if (method === 'GET' && pathname === '/api/event-types') {
+        return { body: seedEventTypes };
+      }
+      if (method === 'POST' && pathname === '/api/event-types') {
+        postCalls += 1;
+        return { status: 201, body: createdType };
+      }
+      return { status: 404, body: {} };
+    });
+
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByRole('heading', { name: 'Знакомство' });
+
+    await user.type(screen.getByLabelText(/^ID/), invalidID);
+    await user.type(screen.getByLabelText(/^Название/), createdType.title);
+    await user.type(screen.getByLabelText(/^Описание/), createdType.description);
+    await user.click(screen.getByRole('button', { name: 'Создать тип встречи' }));
+
+    expect(
+      await screen.findByText(/ID должен состоять из строчных латинских букв/),
+    ).toBeInTheDocument();
+    expect(postCalls).toBe(0);
+  });
+
+  it('shows a clear message when the event type ID already exists', async () => {
+    mockApi(({ method, pathname }) => {
+      if (method === 'GET' && pathname === '/api/event-types') {
+        return { body: seedEventTypes };
+      }
+      if (method === 'POST' && pathname === '/api/event-types') {
+        return problem(
+          409,
+          'event_type_exists',
+          'Тип встречи с таким ID уже существует.',
+          'Тип встречи уже существует',
+        );
+      }
+      return { status: 404, body: {} };
+    });
+
+    const user = userEvent.setup();
+    render(<App />);
+    await screen.findByRole('heading', { name: 'Знакомство' });
+
+    await user.type(screen.getByLabelText(/^ID/), 'intro');
+    await user.type(screen.getByLabelText(/^Название/), createdType.title);
+    await user.type(screen.getByLabelText(/^Описание/), createdType.description);
+    await user.click(screen.getByRole('button', { name: 'Создать тип встречи' }));
+
+    expect(
+      await screen.findByText('Тип встречи с таким ID уже существует.'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: createdType.title }),
+    ).not.toBeInTheDocument();
   });
 
   it('shows the API validation message when creation fails', async () => {
@@ -85,6 +159,7 @@ describe('AdminEventTypesPage', () => {
     render(<App />);
     await screen.findByRole('heading', { name: 'Знакомство' });
 
+    await user.type(screen.getByLabelText(/^ID/), 'custom-id');
     await user.type(screen.getByLabelText(/^Название/), createdType.title);
     await user.type(screen.getByLabelText(/^Описание/), createdType.description);
     await user.click(screen.getByRole('button', { name: 'Создать тип встречи' }));

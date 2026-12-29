@@ -1,11 +1,9 @@
 package server
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"log"
 	"net/http"
 	"strings"
@@ -51,57 +49,12 @@ func NewAPIHandler(s *Server) http.Handler {
 			writeProblem(w, http.StatusInternalServerError, api.InternalError, "Внутренняя ошибка", "Не удалось сформировать ответ сервера.")
 		},
 	})
-	handler := api.HandlerWithOptions(strictHandler, api.StdHTTPServerOptions{
+	return api.HandlerWithOptions(strictHandler, api.StdHTTPServerOptions{
 		BaseRouter: mux,
-		ErrorHandlerFunc: func(w http.ResponseWriter, _ *http.Request, err error) {
-			var invalid *api.InvalidParamFormatError
-			if errors.As(err, &invalid) && invalid.ParamName == "eventTypeId" {
-				writeEventTypeNotFound(w)
-				return
-			}
+		ErrorHandlerFunc: func(w http.ResponseWriter, _ *http.Request, _ error) {
 			writeProblem(w, http.StatusBadRequest, api.ValidationError, "Некорректный запрос", "Проверьте параметры запроса.")
 		},
 	})
-
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodPost && r.URL.Path == "/api/bookings" && hasInvalidEventTypeID(r) {
-			writeEventTypeNotFound(w)
-			return
-		}
-		handler.ServeHTTP(w, r)
-	})
-}
-
-func writeEventTypeNotFound(w http.ResponseWriter) {
-	writeProblem(w, http.StatusNotFound, api.EventTypeNotFound, "Тип встречи не найден", "Тип встречи с указанным идентификатором не найден.")
-}
-
-// hasInvalidEventTypeID detects a present eventTypeId that is not a UUID so the
-// API can answer with event_type_not_found instead of a generic JSON decode error.
-func hasInvalidEventTypeID(r *http.Request) bool {
-	if r.Body == nil {
-		return false
-	}
-	body, err := io.ReadAll(r.Body)
-	if err != nil {
-		return false
-	}
-	r.Body = io.NopCloser(bytes.NewReader(body))
-
-	var payload map[string]json.RawMessage
-	if err := json.Unmarshal(body, &payload); err != nil {
-		return false
-	}
-	raw, ok := payload["eventTypeId"]
-	if !ok {
-		return false
-	}
-	var value string
-	if err := json.Unmarshal(raw, &value); err != nil {
-		return false
-	}
-	_, err = uuid.Parse(value)
-	return err != nil
 }
 
 func problemDetails(status int, code api.ErrorCode, title, detail string) api.ProblemDetails {
@@ -178,6 +131,17 @@ func (s *Server) EventTypesCreateEventType(
 	}
 
 	body := request.Body
+	slug := strings.TrimSpace(body.Id)
+	if slug == "" {
+		return api.EventTypesCreateEventType400ApplicationProblemPlusJSONResponse(
+			validationProblem("Укажите ID типа встречи."),
+		), nil
+	}
+	if !policy.ValidEventTypeID(slug) {
+		return api.EventTypesCreateEventType400ApplicationProblemPlusJSONResponse(
+			validationProblem("ID типа встречи должен состоять из строчных латинских букв, цифр и одиночных дефисов, быть длиной от 1 до 64 символов, не начинаться и не заканчиваться дефисом и не содержать двойной дефис."),
+		), nil
+	}
 	title, okTitle := normalizeText(body.Title, 1, maxTitleLength)
 	description, okDescription := normalizeText(body.Description, 1, maxDescriptionLength)
 	if !okTitle || !okDescription {
@@ -191,20 +155,23 @@ func (s *Server) EventTypesCreateEventType(
 		), nil
 	}
 
-	var et api.EventType
-	err := s.pool.QueryRow(ctx, `
-		INSERT INTO event_types (id, title, description, duration_minutes)
-		VALUES ($1, $2, $3, $4)
-		RETURNING id, title, description, duration_minutes`,
-		uuid.New(), title, description, body.DurationMinutes,
-	).Scan(&et.Id, &et.Title, &et.Description, &et.DurationMinutes)
-	if err != nil {
+	if err := db.CreateEventType(ctx, s.pool, slug, title, description, body.DurationMinutes); err != nil {
+		if errors.Is(err, db.ErrEventTypeExists) {
+			return api.EventTypesCreateEventType409ApplicationProblemPlusJSONResponse(
+				problemDetails(http.StatusConflict, api.EventTypeExists, "Тип встречи уже существует", "Тип встречи с таким ID уже существует."),
+			), nil
+		}
 		log.Printf("create event type: %v", err)
 		return api.EventTypesCreateEventType500ApplicationProblemPlusJSONResponse(
 			internalProblem(),
 		), nil
 	}
-	return api.EventTypesCreateEventType201JSONResponse(et), nil
+	return api.EventTypesCreateEventType201JSONResponse(api.EventType{
+		Id:              slug,
+		Title:           title,
+		Description:     description,
+		DurationMinutes: body.DurationMinutes,
+	}), nil
 }
 
 func (s *Server) EventTypesGetAvailability(
@@ -423,7 +390,7 @@ type bookedInterval struct {
 	End   time.Time
 }
 
-func (s *Server) getEventType(ctx context.Context, id uuid.UUID) (api.EventType, error) {
+func (s *Server) getEventType(ctx context.Context, id string) (api.EventType, error) {
 	var et api.EventType
 	err := s.pool.QueryRow(ctx, `
 		SELECT id, title, description, duration_minutes
